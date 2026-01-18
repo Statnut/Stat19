@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Hockey Stat Sheet</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body { font-family:-apple-system, BlinkMacSystemFont, sans-serif; margin:0; background:#f4f4f4; }
+header { background:#111; color:#fff; padding:10px; text-align:center; }
+nav { display:flex; background:#222; }
+nav button { flex:1; padding:10px; border:none; background:#222; color:#fff; }
+nav button.active { background:#444; }
+section { display:none; padding:10px; }
+section.active { display:block; }
+.card { background:#fff; padding:10px; margin-bottom:10px; border-radius:6px; }
+label { display:block; margin-top:6px; font-size:14px; }
+input, select, button { width:100%; padding:6px; margin-top:3px; }
+.inline { display:flex; gap:6px; }
+.inline > * { flex:1; }
+.playerRow { display:flex; gap:4px; margin-top:4px; }
+.playerRow input, .playerRow select { flex:1; }
+.playerRow button { flex:0 0 auto; }
+.log { font-size:13px; background:#eee; padding:6px; margin-top:6px; }
+</style>
+</head>
+<body>
+
+<header>🏒 Hockey Stat Sheet</header>
+
+<nav>
+<button onclick="showTab('seasons')">Seasons</button>
+<button onclick="showTab('teams')">Teams</button>
+<button onclick="showTab('game')">Game</button>
+</nav>
+
+<section id="seasons" class="active">
+<div class="card">
+<label>New Season</label>
+<input id="seasonName">
+<button onclick="addSeason()">Add Season</button>
+</div>
+<div class="card" id="seasonList"></div>
+</section>
+
+<section id="teams">
+<div class="card">
+<label>Active Season</label>
+<select id="seasonSelect"></select>
+</div>
+
+<div class="card">
+<label>Team Name</label>
+<input id="teamName">
+<label>Abbreviation</label>
+<input id="teamAbbr">
+<button onclick="addTeam()">Add Team</button>
+</div>
+
+<div id="teamList"></div>
+</section>
+
+<section id="game">
+<div class="card">
+<h3>New Game</h3>
+
+<label>Home Team</label>
+<select id="homeTeam"></select>
+<label>Away Team</label>
+<select id="awayTeam"></select>
+
+<button onclick="startGame()">Start Game</button>
+</div>
+
+<div class="card" id="liveGame" style="display:none">
+<h3 id="scoreLine">0 - 0</h3>
+<h4 id="clock">20:00 — Period 1</h4>
+
+<div class="inline">
+<button onclick="tickClock()">-1 Minute</button>
+<button onclick="advancePeriod()">Advance Period</button>
+</div>
+
+<hr>
+
+<h4>Add Goal</h4>
+<label>Team</label>
+<select id="goalTeam"><option>Home</option><option>Away</option></select>
+<label>Scorer</label>
+<select id="goalScorer"></select>
+<label>Assist 1</label>
+<select id="goalAssist1"></select>
+<label>Assist 2</label>
+<select id="goalAssist2"></select>
+<label>Type</label>
+<select id="goalType">
+<option>EV</option><option>PP</option><option>SH</option>
+<option>EN</option><option>PS</option>
+</select>
+<button onclick="addGoal()">Add Goal</button>
+<div class="log" id="goalLog"></div>
+
+<hr>
+
+<h4>Add Shot</h4>
+<label>Team</label>
+<select id="shotTeam"><option>Home</option><option>Away</option></select>
+<label>Player</label>
+<select id="shotPlayer"></select>
+<button onclick="addShot()">Add Shot</button>
+
+<hr>
+
+<h4>Add Penalty</h4>
+<label>Team</label>
+<select id="penaltyTeam"><option>Home</option><option>Away</option></select>
+<label>Player</label>
+<select id="penaltyPlayer"></select>
+<label>Type</label>
+<select id="penaltyType">
+<option value="2">Tripping (2)</option>
+<option value="2">Slashing (2)</option>
+<option value="2">Hooking (2)</option>
+<option value="10">Misconduct (10)</option>
+<option value="2">Too Many Men (Bench)</option>
+</select>
+<button onclick="addPenalty()">Add Penalty</button>
+<div class="log" id="penaltyLog"></div>
+</div>
+</section>
+
+<script>
+let data = { seasons: [] };
+let currentSeason = null;
+let currentGame = null;
+let clock = 20;
+let period = 1;
+
+/* ---------- NAV ---------- */
+function showTab(id){
+ document.querySelectorAll('section').forEach(s=>s.classList.remove('active'));
+ document.getElementById(id).classList.add('active');
+}
+
+/* ---------- SEASONS ---------- */
+function addSeason(){
+ const name = seasonName.value.trim();
+ if(!name) return;
+ data.seasons.push({ name, teams: [] });
+ seasonName.value = '';
+ renderSeasons();
+}
+
+function renderSeasons(){
+ seasonList.innerHTML = '';
+ seasonSelect.innerHTML = '';
+ data.seasons.forEach((s,i)=>{
+  const div = document.createElement('div');
+  div.textContent = s.name;
+  div.onclick = () => {
+   currentSeason = s;
+   seasonSelect.value = i;
+   renderTeams();
+   renderTeamSelectors();
+  };
+  seasonList.appendChild(div);
+
+  const opt = document.createElement('option');
+  opt.value = i;
+  opt.textContent = s.name;
+  seasonSelect.appendChild(opt);
+ });
+
+ seasonSelect.onchange = () => {
+  currentSeason = data.seasons[seasonSelect.value];
+  renderTeams();
+  renderTeamSelectors();
+ };
+}
+
+/* ---------- TEAMS + ROSTERS ---------- */
+function addTeam(){
+ if(!currentSeason) return;
+ const name = teamName.value.trim();
+ const abbr = teamAbbr.value.trim();
+ if(!name || !abbr) return;
+
+ currentSeason.teams.push({ name, abbr, roster: [] });
+ teamName.value = '';
+ teamAbbr.value = '';
+ renderTeams();
+ renderTeamSelectors();
+}
+
+function renderTeams(){
+ teamList.innerHTML = '';
+ if(!currentSeason) return;
+
+ currentSeason.teams.forEach(team=>{
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML = `<h4>${team.name} (${team.abbr})</h4>`;
+
+  team.roster.forEach(player=>{
+   const row = document.createElement('div');
+   row.className = 'playerRow';
+   row.innerHTML = `
+    <input value="${player.name}">
+    <input value="${player.number}">
+    <select>
+     <option ${player.position==='Forward'?'selected':''}>Forward</option>
+     <option ${player.position==='Defense'?'selected':''}>Defense</option>
+     <option ${player.position==='Goalie'?'selected':''}>Goalie</option>
+    </select>
+    <button>✕</button>
+   `;
+
+   const [n,num,pos,del] = row.children;
+   n.oninput = ()=>player.name=n.value;
+   num.oninput = ()=>player.number=num.value;
+   pos.onchange = ()=>player.position=pos.value;
+   del.onclick = ()=>{ team.roster = team.roster.filter(p=>p!==player); renderTeams(); };
+
+   card.appendChild(row);
+  });
+
+  const addRow = document.createElement('div');
+  addRow.className = 'playerRow';
+  addRow.innerHTML = `
+   <input placeholder="Name">
+   <input placeholder="Number">
+   <select>
+    <option>Forward</option>
+    <option>Defense</option>
+    <option>Goalie</option>
+   </select>
+   <button>Add</button>
+  `;
+  const [n,num,pos,btn] = addRow.children;
+  btn.onclick = ()=>{
+   if(!n.value) return;
+   team.roster.push({ name:n.value, number:num.value, position:pos.value });
+   renderTeams();
+  };
+
+  card.appendChild(addRow);
+  teamList.appendChild(card);
+ });
+}
+
+function renderTeamSelectors(){
+ homeTeam.innerHTML='';
+ awayTeam.innerHTML='';
+ if(!currentSeason) return;
+ currentSeason.teams.forEach((t,i)=>{
+  const h=document.createElement('option');
+  h.value=i; h.textContent=t.name;
+  const a=h.cloneNode(true);
+  homeTeam.appendChild(h);
+  awayTeam.appendChild(a);
+ });
+}
+
+/* ---------- GAME ---------- */
+function startGame(){
+ const h=currentSeason.teams[homeTeam.value];
+ const a=currentSeason.teams[awayTeam.value];
+ currentGame={home:h,away:a,score:{home:0,away:0}};
+ clock=20; period=1;
+ document.getElementById('liveGame').style.display='block';
+ populateAll();
+ updateClock();
+}
+
+function populatePlayers(teamSel,playerSel){
+ playerSel.innerHTML='';
+ const team = teamSel.value==='Away'?currentGame.away:currentGame.home;
+ team.roster.filter(p=>p.position!=='Goalie').forEach(p=>{
+  const o=document.createElement('option');
+  o.value=p.name;
+  o.textContent=`${p.number} ${p.name}`;
+  playerSel.appendChild(o);
+ });
+}
+
+function populateAll(){
+ goalTeam.onchange=()=>populatePlayers(goalTeam,goalScorer);
+ shotTeam.onchange=()=>populatePlayers(shotTeam,shotPlayer);
+ penaltyTeam.onchange=()=>populatePlayers(penaltyTeam,penaltyPlayer);
+
+ populatePlayers(goalTeam,goalScorer);
+ populatePlayers(goalTeam,goalAssist1);
+ populatePlayers(goalTeam,goalAssist2);
+ populatePlayers(shotTeam,shotPlayer);
+ populatePlayers(penaltyTeam,penaltyPlayer);
+}
+
+function addGoal(){
+ const team=goalTeam.value.toLowerCase();
+ currentGame.score[team]++;
+ scoreLine.textContent=`${currentGame.score.home} - ${currentGame.score.away}`;
+ goalLog.innerHTML+=`${goalTeam.value}: ${goalScorer.value} (${goalAssist1.value}, ${goalAssist2.value}) [${goalType.value}]<br>`;
+}
+
+function addShot(){}
+function addPenalty(){
+ penaltyLog.innerHTML+=`${penaltyTeam.value} ${penaltyPlayer.value} ${penaltyType.selectedOptions[0].text}<br>`;
+}
+
+/* ---------- CLOCK ---------- */
+function tickClock(){ if(clock>0) clock--; updateClock(); }
+function advancePeriod(){
+ if(period<3){period++; clock=20;}
+ else if(period===3){period='OT'; clock=5;}
+ updateClock();
+}
+function updateClock(){
+ clockEl.textContent=`${clock}:00 — Period ${period}`;
+}
+
+renderSeasons();
+</script>
+
+</body>
+</html>
